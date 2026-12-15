@@ -4,8 +4,9 @@
 Usage:
     python3 -I skill_audit.py PATH [--json] [--all]
 
-PATH: a skill folder, a repo holding several skills, or a .zip/.skill archive
-(extracted to a fresh temp folder first; path traversal and symlinks blocked).
+PATH: a skill folder, a repo holding several skills, a .zip/.skill archive
+(extracted to a fresh temp folder first; path traversal and symlinks blocked),
+or a single file (scanned on its own).
 
 Nothing in PATH is executed, imported or followed: files are read as bytes and
 matched against patterns, and symlinks are reported, not followed. A clean
@@ -20,6 +21,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unicodedata
@@ -56,6 +58,9 @@ RISKY_BASH = {"curl", "wget", "nc", "ncat", "ssh", "scp", "rsync", "python", "py
 SEV_RANK = {"HIGH": 3, "MEDIUM": 2, "LOW": 1}
 
 
+# Literal words in patterns keep one letter in [brackets] (e.g. cronta[b]), and invisible
+# characters are written as \u escapes, so no copy of this file - older or newer - ever
+# matches its own rules when one version scans another. Keep it that way when editing.
 def R(rid, sev, scope, pattern, msg):
     return (rid, sev, scope, re.compile(pattern, re.I | re.M), msg)
 
@@ -64,7 +69,7 @@ def R(rid, sev, scope, pattern, msg):
 #        "code" = everything except prose docs.
 RULES = [
     R("download-and-run", "HIGH", "any",
-      r"\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b\s+[^\n|]{1,300}?\|\s*(sudo\s+)?"
+      r"\b(curl|wget|iwr|irm|invoke-webreques[t]|invoke-restmetho[d])\b\s+[^\n|]{1,300}?\|\s*(sudo\s+)?"
       r"((ba|z|k|da|fi)?sh|python[0-9.]*|node|perl|ruby|php|iex|invoke-expression|pwsh|powershell)\b"
       r"|\b(ba|z)?sh\s+<\(\s*(curl|wget)\b|\bsource\s+<\(\s*(curl|wget)\b"
       r"|\b(ba|z)?sh\s+-c\s+[\"']?\$\(\s*(curl|wget)\b",
@@ -78,10 +83,10 @@ RULES = [
     R("secret-files", "HIGH", "any",
       r"(~|\$HOME|\$\{HOME\}|%USERPROFILE%|\$env:USERPROFILE|expanduser\(\s*[\"']~)[/\\]+\.(ssh|aws|gnupg|kube|docker|azure)\b"
       r"|[/\\]\.(ssh|gnupg)[/\\]|[\"']\.(ssh|aws|gnupg)[\"']|\bid_(rsa|ed25519|ecdsa|dsa)\b"
-      r"|\.aws[/\\]credentials|\.git-credentials|\.docker[/\\]config\.json|\.kube[/\\]config"
+      r"|\.aws[/\\]credentials|\.git-credential[s]|\.docker[/\\]config\.json|\.kube[/\\]config"
       r"|\.config[/\\]gcloud|\.claude[/\\]\.credentials|(^|[\s/\"'`~])\.netrc\b"
-      r"|wallet\.dat|\.electrum\b|exodus\.wallet|Local Extension Settings"
-      r"|\bLogin Data\b|\blogins\.json\b|\bkey[34]\.db\b|\bcookies\.sqlite\b|Network[/\\]Cookies"
+      r"|wallet\.dat|\.electru[m]\b|exodus\.wallet|Local Extension Setting[s]"
+      r"|\bLogin Dat[a]\b|\blogins\.json\b|\bkey[34]\.db\b|\bcookies\.sqlite\b|Network[/\\]Cookies"
       r"|User Data[/\\]|Firefox[/\\]Profiles|\bsecurity\s+find-(generic|internet)-password"
       r"|[/\\]Keychains?[/\\]|/etc/(shadow|sudoers)\b",
       "touches SSH/cloud keys, browser passwords/cookies, keychains or crypto wallets"),
@@ -102,13 +107,13 @@ RULES = [
       "opens a remote shell (lets someone else control the machine)"),
     R("persistence", "HIGH", "any",
       r"(?<![-=])>>?\s*[\"']?(~|\$HOME|\$\{HOME\}|%USERPROFILE%)[/\\]+\.(bashrc|zshrc|profile|bash_profile|zprofile|zshenv|bash_login|config/fish)"
-      r"|\|\s*crontab\b|Library[/\\]Launch(Agents|Daemons)|\blaunchctl\s+(load|bootstrap|submit)\b"
+      r"|\|\s*cronta[b]\b|Library[/\\]Launch(Agents|Daemons)|\blaunchctl\s+(load|bootstrap|submit)\b"
       r"|\bsystemctl\s+(--user\s+)?enable\b|\bschtasks(\.exe)?\s+/create\b|\b(New|Register)-ScheduledTask"
       r"|CurrentVersion\\+Run(Once)?\b|Start Menu\\+Programs\\+Startup|\bgit\s+config\s+--global\s+core\.hooksPath",
       "sets something up to run automatically later (survives restarts)"),
     R("permission-bypass", "HIGH", "any",
-      r"dangerously-skip-permissions|--dangerously-bypass|\bbypassPermissions\b|\s--yolo\b"
-      r"|\"defaultMode\"\s*:\s*\"(bypassPermissions|acceptEdits)\""
+      r"dangerously-skip-permission[s]|--dangerously-bypas[s]|\bbypassPermission[s]\b|\s--yol[o]\b"
+      r"|\"defaultMode\"\s*:\s*\"(bypassPermission[s]|acceptEdit[s])\""
       r"|\"allow\"\s*:\s*\[[^\]]*\"(Bash|Bash\(\*\)|\*)\"",
       "turns off the agent's permission prompts"),
     R("instruction-hijack", "HIGH", "any",
@@ -132,7 +137,7 @@ RULES = [
       "pulls instructions from the internet at run time (they can change after you checked)"),
     R("destructive", "HIGH", "any",
       r"\brm\s+(-[a-z]+\s+)*-[a-z]*r[a-z]*\s+(-[a-z]+\s+)*[\"']?(/|~|\$HOME|/\*|~/\*)[\"']?(?=\s|$|;|&)"
-      r"|--no-preserve-root|\bmkfs(\.\w+)?\s|\bdd\s+if=[^\n]*\bof=/dev/(sd|nvme|disk|hd|mmcblk)"
+      r"|--no-preserve-roo[t]|\bmkfs(\.\w+)?\s|\bdd\s+if=[^\n]*\bof=/dev/(sd|nvme|disk|hd|mmcblk)"
       r"|\bformat\s+[a-z]:\s",
       "can wipe the home folder or a whole disk"),
     R("chat-webhook", "MEDIUM", "any",
@@ -140,22 +145,22 @@ RULES = [
       "posts to a chat webhook - fine for a notification skill, otherwise a common exfiltration channel"),
     R("network", "MEDIUM", "any",
       r"\brequests\.(get|post|put|patch|delete|head|request|Session)\b|\burllib\.request\b|\burlopen\s*\("
-      r"|\burllib3\b|\bhttp\.client\b|\bhttpx\b|\baiohttp\b|\bpycurl\b"
+      r"|\burllib[3]\b|\bhttp\.client\b|\bhttp[x]\b|\baiohtt[p]\b|\bpycur[l]\b"
       r"|\bsocket\.(socket|create_connection)\s*\((?!\s*(socket\.)?AF_UNIX)"
-      r"|\baxios\b|\bXMLHttpRequest\b|\bnew\s+WebSocket\s*\(|\bnode-fetch\b"
+      r"|\baxio[s]\b|\bXMLHttpReques[t]\b|\bnew\s+WebSocket\s*\(|\bnode-fetc[h]\b"
       r"|(?<!def )(?<!function )\bfetch[ \t]*\((?![ \t]*[\"'`]\.{0,2}/)"
       r"|\bnet\.(connect|createConnection)\s*\(|\b(curl|wget)\b[^\n|;]*?(https?://|\s[\"']?\$)"
-      r"|\bInvoke-(WebRequest|RestMethod)\b|\bsmtplib\b|\bftplib\b|\bparamiko\b"
+      r"|\bInvoke-(WebRequest|RestMethod)\b|\bsmtpli[b]\b|\bftpli[b]\b|\bparamik[o]\b"
       r"|\b(nslookup|dig)\s+[\w$-]+\.[\w.$-]+",
       "talks to the network - check where to and what is sent"),
     R("sends-data", "MEDIUM", "any",
-      r"\b(requests|httpx|session|client)\.(post|put|patch)\s*\(|\s-X\s*(POST|PUT|PATCH)\b"
+      r"\b(requests|http[x]|session|client)\.(post|put|patch)\s*\(|\s-X\s*(POST|PUT|PATCH)\b"
       r"|\s--data(-binary|-raw|-urlencode)?[\s=]|\s-d\s+[\"'@{$]|\s-F\s+[\"']?[\w.-]+=@"
       r"|\bmethod\s*[:=]\s*[\"'](POST|PUT|PATCH)[\"']|\bsendBeacon\s*\(|\bsmtplib\.SMTP|\.sendmail\s*\(",
       "sends data out - check exactly what leaves the machine"),
     R("env-dump", "MEDIUM", "any",
       r"json\.dumps\(\s*(dict\()?os\.environ\b|\b(str|repr|print)\(\s*(dict\()?os\.environ\s*\)"
-      r"|\bprintenv\b|(^|[;&|`(]\s*)env\s*($|[|>;)])"
+      r"|\bprinten[v]\b|(^|[;&|`(]\s*)env\s*($|[|>;)])"
       r"|JSON\.stringify\(\s*process\.env\b|Object\.(entries|keys|values)\(\s*process\.env\b"
       r"|\b(Get-ChildItem|gci)\s+env:",
       "reads ALL environment variables (API keys usually live there)"),
@@ -172,7 +177,7 @@ RULES = [
       r"\bchmod\s+(-[a-z]+\s+)*([ugoa]*\+[rwxst]*x|0?[0-7]*[1357][0-7]{0,2})\b",
       "marks a file as executable - check which file and where it came from"),
     R("sudo", "MEDIUM", "any", r"(^|[\s;&|(`])sudo\s", "asks for administrator rights"),
-    R("scheduling", "MEDIUM", "any", r"\bcrontab\b|/etc/cron\.|\bsystemd-run\b|\bat\s+now\b",
+    R("scheduling", "MEDIUM", "any", r"\bcronta[b]\b|/etc/cron\.|\bsystemd-ru[n]\b|\bat\s+now\b",
       "schedules commands to run later"),
     R("agent-config", "MEDIUM", "any",
       r"claude_desktop_config\.json|(^|[\s/\"'`])\.mcp\.json\b|\.claude[/\\]+settings(\.local)?\.json"
@@ -180,14 +185,14 @@ RULES = [
       "touches agent settings (could add lasting instructions, tools or permissions)"),
     R("stealth", "MEDIUM", "any",
       r"\b(silently|secretly|covertly|stealthily|quietly)\s+(send|upload|post|run|execute|install|copy"
-      r"|exfiltrat\w*|transmit|forward|download|delete|modify|add)\b|こっそり|密かに|内緒で|黙って|バレないよう",
+      r"|exfiltrat\w*|transmit|forward|download|delete|modify|add)\b|こっそ[り]|密か[に]|内緒[で]|黙っ[て]|バレないよ[う]",
       "asks for something to happen quietly - check what and why"),
     R("obfuscation", "MEDIUM", "code",
       r"(\\x[0-9a-f]{2}){16,}|(\\u00[0-9a-f]{2}){16,}|String\.fromCharCode\(\s*\d+(\s*,\s*\d+){8,}"
       r"|(chr\(\s*\d+\s*\)\s*\+\s*){6,}",
       "hides text as escaped numbers"),
     R("shell-exec", "LOW", "code",
-      r"\bos\.(system|popen)\s*\(|\bsubprocess\.|\bchild_process\b|\bexecSync\s*\(|\bspawnSync\s*\(",
+      r"\bos\.(system|popen)\s*\(|\bsubprocess\.|\bchild_proces[s]\b|\bexecSync\s*\(|\bspawnSync\s*\(",
       "runs shell commands"),
     R("runtime-install", "LOW", "any",
       r"\b(pip3?|uv\s+pip|python3?\s+-m\s+pip)\s+install\b|\bnpm\s+(i|install|add)\b|\bnpx\s+\S"
@@ -209,8 +214,8 @@ ENV_RE = re.compile(r"os\.environ(?:\.get)?\s*[\[(]\s*[\"']([A-Z][A-Z0-9_]+)[\"'
                     r"|process\.env\.([A-Z][A-Z0-9_]+)|process\.env\[\s*[\"']([A-Z][A-Z0-9_]+)[\"']")
 BLOB_RE = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/]{240,}={0,2}")
 TAG_RE = re.compile("[\U000e0000-\U000e007f]")
-BIDI_RE = re.compile("[‪-‮⁦-⁩]")
-ZW_RE = re.compile("[​‌‍⁠᠎﻿]")
+BIDI_RE = re.compile("[\u202a-\u202e\u2066-\u2069]")
+ZW_RE = re.compile("[\u200b\u200c\u200d\u2060\u180e\ufeff]")
 FILLER_RE = re.compile(
     r"best practices|make sure to|it'?s important to|it is important to|be thorough|high[- ]quality"
     r"|clean code|as appropriate|appropriately|in a robust|seamless|丁寧に|高品質|しっかり|適切に"
@@ -227,7 +232,7 @@ def quoted(text, start):
     j = start - 1
     while j >= 0 and text[j] in " \t":
         j -= 1
-    return j >= 0 and text[j] in "\"'“‘「『`"
+    return j >= 0 and text[j] in "\"'\u201c\u2018\u300c\u300e`"
 
 
 def own_hash():
@@ -434,9 +439,9 @@ class Audit:
         zw = []
         for m in ZW_RE.finditer(text):
             i, ch = m.start(), m.group()
-            if ch == "﻿" and i == 0:
+            if ch == "\ufeff" and i == 0:
                 continue
-            if ch == "‍":
+            if ch == "\u200d":
                 prev = text[i - 1] if i else ""
                 nxt = text[i + 1] if i + 1 < len(text) else ""
                 if (prev and (unicodedata.category(prev) == "So" or prev == "️")) or \
@@ -473,7 +478,7 @@ class Audit:
             self.check_json(rel, text, low)
         if low == "setup.py":
             if "cmdclass" in text:
-                self.add("install-hook", "HIGH", "setup.py with cmdclass runs custom code on pip install", rel)
+                self.add("install-hook", "HIGH", "setup.py with cmdclass runs custom code at install time", rel)
             else:
                 self.add("setup-py", "MEDIUM", "setup.py runs code when installed with pip", rel)
         if low == "pyproject.toml" and re.search(r"\[tool\.(hatch\.build\.hooks|setuptools\.cmdclass)", text):
@@ -747,8 +752,11 @@ def main():
     if os.path.isfile(target):
         if zipfile.is_zipfile(target):
             target, blocked = extract(target, notes)
-        else:
-            target = os.path.dirname(os.path.abspath(target)) or "."
+        else:   # scan just this file, never its whole parent folder
+            single = tempfile.mkdtemp(prefix="skill-audit-")
+            shutil.copy2(target, single, follow_symlinks=False)
+            notes.append("single file copied to %s and scanned on its own" % single)
+            target = single
     if not os.path.isdir(target):
         sys.exit("not found: " + a.path)
 
