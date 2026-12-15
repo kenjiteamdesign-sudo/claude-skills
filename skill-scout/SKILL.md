@@ -26,16 +26,16 @@ Full でも候補は3つ、検索は5回までに抑える。見つからなけ�
 
 2. **導入済みスキルと照らし合わせる**（Light はここまで）
    - システムプロンプトのスキル一覧の説明を、各サブタスクと照らし合わせる。claude.ai では ListSkills でも確認できる。
-   - 使うと決めたスキルは、そのサブタスクに入る前に実際に読み込む。一覧にあるのに読まないのが一番もったいない。
+   - 使うと決めたスキルは、そのサブタスクに入る前に実際に読み込む。
    - 足りている、または外部を探すほどではないなら、スキル計画を出して本題へ。
 
 3. **外部を探す**（Full のみ）。信頼できる順に探し、上で見つかれば下へは進まない。
-   1. プラットフォームのカタログ: SearchSkills／SuggestSkills／SearchPlugins などのツールがあれば使う。Claude Code ならプラグインのマーケットプレイス（/plugin）。Anthropic や組織が管理しているので、説明を確かめれば提案してよい。
+   1. Claude 公式ディレクトリ（選別済み）: claude.ai では SearchSkills／SuggestSkills／SearchPlugins などのツール（Anthropic 製と、Notion・Figma・Stripe などのパートナー企業製）、Claude Code ではプラグインのマーケットプレイス（/plugin）。説明を確かめれば提案してよい。
    2. Anthropic 公式: github.com/anthropics/skills
    3. ベンダー公式: そのサービスを作っている会社の GitHub 組織。組織が本物かは公式サイトからのリンクなどで確かめる。
-   4. コミュニティ（skills.sh、個人の GitHub、各種マーケット）: 悪意あるスキルが実際に多数見つかっている。基本は「そのまま入れる」より「中身を参考に最小の自前版を作る」（手順5へ）。
+   4. コミュニティ: skills.sh（最大の目録）、SkillsMP、agentskill.sh、LobeHub、awesome-claude-skills 系のまとめ、個人の GitHub。目録サイトの多くは GitHub の公開リポジトリを集めたものなので、探すのに使い、検査は元の GitHub で行う。悪意あるスキルが実際に多数見つかっており、特に ClawHub は報告が多いので最後に回す。基本は「そのまま入れる」より「中身を参考に最小の自前版を作る」（手順5へ）。
 
-   検索は WebSearch で「<作業> SKILL.md」「<作業> agent skill」など。配布元が案内するインストールコマンドは、チェック前に実行しない。実行した瞬間に中のコードが動くため。
+   検索は WebSearch で「<作業> SKILL.md」「<作業> agent skill」「site:skills.sh <作業>」など。目録サイトや配布元が案内するインストールコマンド（npx など）は、チェック前に実行しない。実行した瞬間に中のコードが動くため。
 
 4. **外部の候補は必ず安全チェックする** → [references/vetting.md](references/vetting.md)
    - 隔離した空フォルダに取得し、中身は一切実行しない。
