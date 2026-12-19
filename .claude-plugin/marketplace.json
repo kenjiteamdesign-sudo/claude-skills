@@ -1,0 +1,21 @@
+{
+  "name": "kenjiteamdesign-skills",
+  "owner": {
+    "name": "kenjiteamdesign-sudo"
+  },
+  "metadata": {
+    "description": "Agent Skills by kenjiteamdesign-sudo, starting with skill-scout",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "skill-scout",
+      "description": "Picks the right skills automatically, vets third-party skills before install, and only proposes new skills that are worth making",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/skill-scout"
+      ]
+    }
+  ]
+}
