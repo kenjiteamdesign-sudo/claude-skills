@@ -1,44 +1,44 @@
-# 新しいスキルを作るか（作るなら品質ルール）
+# Should a new skill exist? (and the quality rules if so)
 
-スキルは使われるたびに読み込まれ、似たスキルが増えると誤発動の原因にもなる。作るのは、同じ種類の作業が毎回はっきり良くなるときだけ。
+A skill is loaded every time it is used, and similar skills piling up cause misfires. Create one only when the same kind of work clearly gets better every time.
 
-## 1. 安い代替策から考える
+## 1. Try the cheaper options first
 
-上から順に、足りる最初のものを選ぶ。
+Take the first option, from the top, that is enough:
 
-0. 何もしない（Claude が素で十分にできる）
-1. 1行の指示（プロジェクトの指示、CLAUDE.md、ユーザー設定に書く。例:「金額は税込で表示」）
-2. 既存スキルを使う、または少し直す
-3. テンプレートや参考ファイルをプロジェクトに置く
-4. 新規スキル（SKILL.md のみ）
-5. 新規スキル＋スクリプト（毎回同じ処理を確実に行う必要があるときだけ）
+0. Nothing: Claude already does this well
+1. One line of instruction (project instructions, CLAUDE.md or user preferences; e.g. "always show prices including tax")
+2. Use an existing skill, or adjust it slightly
+3. Put a template or reference file in the project
+4. A new skill (SKILL.md only)
+5. A new skill with scripts, only when the same processing must run reliably every time
 
-## 2. 新規作成の条件（全部満たすときだけ提案）
+## 2. Conditions for a new skill (propose one only if all hold)
 
-| 条件 | 確かめ方 |
+| Condition | How to tell |
 |---|---|
-| 繰り返す | 同じ種類の作業が今後3回以上ある（ユーザーの発言や作業の性質から明らか） |
-| 手順が決まっている | 毎回同じ手順・ルール・形式がある |
-| Claude が知らない／よく間違える | ユーザー固有のルール、ブランドや社内の決まり、特定ツールのクセ、過去に直された点がある |
-| 既存で足りない | 導入済み・公式のスキルで代わりがきかない |
-| 差が出る | 下の差分テストで、スキルありのほうが具体的に良くなる |
+| It recurs | The same kind of work will come up three or more times (the user says so, or it is obvious from the work) |
+| The procedure is fixed | The same steps, rules or format every time |
+| Claude doesn't know it or gets it wrong | The user's own rules, brand or company conventions, a tool's quirks, past corrections |
+| Nothing existing covers it | No installed or official skill can stand in |
+| It makes a difference | The difference test below shows a concrete improvement |
 
-1つでも満たさなければ作らない。代わりに 1. の代替策を1行で提案する。
+If any condition fails, don't create the skill; offer the matching cheaper option in one line.
 
-## 3. 作るときの品質ルール
+## 3. Quality rules when creating
 
-- 1スキル1仕事。他のスキルと担当をかぶらせない。
-- SKILL.md 本文は150行程度を目安に、300行を超えない。長い資料は references/ に分け、いつ読むかを SKILL.md に書く。
-- Claude が既に知っていることは書かない。「丁寧に」「高品質に」「ベストプラクティスに従う」のような一般論は削る。書くのは、このユーザー・この作業に固有のこと（決まり、数値、形式、よくある失敗）だけ。
-- 手順は番号付きにし、各ステップに「何ができたら完了か」を書く。
-- 毎回同じ計算・変換・検証はスクリプトにする（標準ライブラリ中心、ネット通信なし、動作確認済み）。判断が要る部分はスクリプトにしない。
-- description には「何をするか」「いつ使うか」「使わない場面」を、ユーザーが実際に使う言葉で書く。
-- 例は1〜2個まで。README、CHANGELOG、使わないファイルは置かない。
+- One skill, one job, with no overlap with other skills.
+- Aim for about 150 lines of SKILL.md body and never exceed 300. Move long material to references/ and say in SKILL.md when to read it.
+- Leave out what Claude already knows. Cut generic advice ("be thorough", "write high-quality output", "follow best practices"). Write only what is specific to this user and this work: rules, numbers, formats, common mistakes.
+- Number the steps and give each one a clear "done when".
+- Turn repeated calculations, conversions and checks into scripts (standard library first, no network access, tested). Keep judgement calls out of scripts.
+- In the description, state what the skill does, when to use it and when not to, in the words the user actually uses.
+- One or two examples at most. No README, CHANGELOG or unused files.
 
-## 4. 完成前チェック（毎回やる）
+## 4. Pre-release checks (every time)
 
-1. `python3 -I <このスキルのフォルダ>/scripts/skill_audit.py <新しいスキル>` を実行する。SECURITY に HIGH がなく、MEDIUM は全部理由を説明でき、QUALITY に FAIL がないこと（WARN は理由があれば可）。
-2. 差分テスト: よくある依頼2件について、「スキルなしの Claude がやりがちなこと」と「スキルで変わること」を具体的に書き出す。変わることが一般論レベルなら作らない。あわせて発動してほしくない依頼を1件考え、description で誤発動しないか確かめる。
-3. ユーザーに「何が良くなるか」を1行で示し、OK をもらってから保存する。
+1. Run `python3 -I <this skill's folder>/scripts/skill_audit.py <new skill>`: no HIGH under SECURITY, a reason for every MEDIUM, and no FAIL under QUALITY (a WARN is fine with a reason).
+2. Difference test: for two typical requests, write down concretely what Claude does without the skill and what the skill changes. If the changes are generic, don't create it. Also think of one request that should not trigger the skill, and check that the description won't misfire on it.
+3. Tell the user in one line what gets better, and save only after they agree.
 
-よく使う・成果に直結するスキルは、skill-creator の評価手順で本格的にテストしてもよい。
+For a skill that is used often or tied to important results, consider a full evaluation with skill-creator.
